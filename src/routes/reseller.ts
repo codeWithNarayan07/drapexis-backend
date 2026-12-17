@@ -76,3 +76,70 @@ router.post("/links", async (req: AuthRequest, res) => {
 });
 
 export default router;
+
+// GET /api/reseller/dashboard
+router.get("/dashboard", async (req: AuthRequest, res) => {
+  try {
+    const [profile, totalLinks, orders] = await Promise.all([
+      prisma.resellerProfile.findUnique({
+        where: { userId: req.user!.userId },
+      }),
+      prisma.resellerLink.count({
+        where: { resellerId: req.user!.userId },
+      }),
+      prisma.order.findMany({
+        where: {
+          resellerId: req.user!.userId,
+          status: { not: "CANCELLED" },
+        },
+        select: {
+          id: true,
+          totalAmount: true,
+          estimatedResellerMargin: true,
+          status: true,
+        },
+      }),
+    ]);
+
+    const totalOrders = orders.length;
+    const totalSalesValue = orders.reduce((sum, o) => sum + o.totalAmount, 0);
+    const totalCommission = orders.reduce(
+      (sum, o) => sum + o.estimatedResellerMargin,
+      0,
+    );
+
+    res.json({
+      resellerStatus: profile?.status || "PENDING",
+      stats: {
+        totalLinks,
+        totalOrders,
+        totalSalesValue,
+        totalCommission,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to load reseller dashboard" });
+  }
+});
+
+// GET /api/reseller/orders
+router.get("/orders", async (req: AuthRequest, res) => {
+  try {
+    const orders = await prisma.order.findMany({
+      where: { resellerId: req.user!.userId },
+      include: {
+        customer: { select: { name: true, email: true } },
+        items: {
+          include: {
+            product: { select: { id: true, name: true, images: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.json({ orders });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to fetch reseller orders" });
+  }
+});
