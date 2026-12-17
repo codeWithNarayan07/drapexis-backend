@@ -126,3 +126,87 @@ router.patch("/products/:id", async (req: AuthRequest, res) => {
 });
 
 export default router;
+
+// GET /api/seller/dashboard
+router.get("/dashboard", async (req: AuthRequest, res) => {
+  try {
+    const seller = await prisma.sellerProfile.findUnique({
+      where: { userId: req.user!.userId },
+    });
+    if (!seller)
+      return res.status(404).json({ message: "Seller profile not found" });
+
+    const [totalProducts, approvedProducts, pendingProducts, orderItems] =
+      await Promise.all([
+        prisma.product.count({ where: { sellerId: seller.id } }),
+        prisma.product.count({
+          where: { sellerId: seller.id, approvalStatus: "APPROVED" },
+        }),
+        prisma.product.count({
+          where: { sellerId: seller.id, approvalStatus: "PENDING" },
+        }),
+        prisma.orderItem.findMany({
+          where: {
+            product: { sellerId: seller.id },
+            order: { status: { not: "CANCELLED" } },
+          },
+          select: { orderId: true, quantity: true, price: true },
+        }),
+      ]);
+
+    const uniqueOrderIds = new Set(orderItems.map((i) => i.orderId));
+    const totalUnitsSold = orderItems.reduce((sum, i) => sum + i.quantity, 0);
+    const totalRevenue = orderItems.reduce(
+      (sum, i) => sum + i.price * i.quantity,
+      0,
+    );
+
+    res.json({
+      sellerStatus: seller.status,
+      businessName: seller.businessName,
+      stats: {
+        totalProducts,
+        approvedProducts,
+        pendingProducts,
+        totalOrders: uniqueOrderIds.size,
+        totalUnitsSold,
+        totalRevenue,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to load seller dashboard" });
+  }
+});
+
+// GET /api/seller/orders
+router.get("/orders", async (req: AuthRequest, res) => {
+  try {
+    const seller = await prisma.sellerProfile.findUnique({
+      where: { userId: req.user!.userId },
+    });
+    if (!seller)
+      return res.status(404).json({ message: "Seller profile not found" });
+
+    const items = await prisma.orderItem.findMany({
+      where: { product: { sellerId: seller.id } },
+      include: {
+        product: { select: { id: true, name: true, images: true } },
+        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            status: true,
+            paymentStatus: true,
+            createdAt: true,
+            customer: { select: { name: true, email: true } },
+          },
+        },
+      },
+      orderBy: { order: { createdAt: "desc" } },
+    });
+
+    res.json({ items });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to fetch seller orders" });
+  }
+});

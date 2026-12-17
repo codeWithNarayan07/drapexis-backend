@@ -131,3 +131,33 @@ router.patch("/products/:id/status", async (req, res) => {
 });
 
 export default router;
+
+// GET /api/admin/products?status=PENDING
+router.get("/products", async (req, res) => {
+  try {
+    const status = req.query.status as string | undefined;
+    const where =
+      status && ["PENDING", "APPROVED", "REJECTED"].includes(status)
+        ? { approvalStatus: status as "PENDING" | "APPROVED" | "REJECTED" }
+        : {};
+
+    const products = await prisma.product.findMany({
+      where,
+      include: {
+        category: { select: { id: true, name: true } },
+        seller: {
+          select: {
+            id: true,
+            businessName: true,
+            user: { select: { name: true, email: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.json({ products });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to fetch products for admin" });
+  }
+});
