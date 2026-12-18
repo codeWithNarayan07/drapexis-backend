@@ -10,6 +10,7 @@ import adminRoutes from "./routes/admin.js";
 import sellerRoutes from "./routes/seller.js";
 import orderRoutes from "./routes/orders.js";
 import resellerRoutes from "./routes/reseller.js";
+import categoriesRoutes from "./routes/categories.js";
 import { prisma } from "./lib/prisma.js";
 
 const app = express();
@@ -33,6 +34,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/seller", sellerRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/reseller", resellerRoutes);
+app.use("/api/categories", categoriesRoutes);
 
 // Quick Categories endpoint for Day 1/Day 2 frontend integration
 app.get("/api/categories", async (_req, res) => {
