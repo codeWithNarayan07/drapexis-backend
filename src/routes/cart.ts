@@ -143,4 +143,84 @@ router.delete("/item/:itemId", async (req: AuthRequest, res) => {
   res.json({ message: "Item removed from cart" });
 });
 
+// POST /api/cart (alias for /add to match frontend shopApi.ts)
+router.post("/", async (req: AuthRequest, res) => {
+  try {
+    const { productId, quantity = 1, size, color } = req.body;
+    if (!productId) {
+      return res.status(400).json({ message: "productId is required" });
+    }
+
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+    });
+    if (!product || !product.isActive) {
+      return res.status(404).json({ message: "Product not found" });
+    }
+    if (product.stock < Number(quantity)) {
+      return res
+        .status(400)
+        .json({ message: `Only ${product.stock} left in stock` });
+    }
+
+    const cart = await getOrCreateCart(req.user!.userId);
+    const existingItem = await prisma.cartItem.findFirst({
+      where: {
+        cartId: cart.id,
+        productId,
+        size: size || null,
+        color: color || null,
+      },
+    });
+
+    if (existingItem) {
+      const newQty = existingItem.quantity + Number(quantity);
+      if (product.stock < newQty) {
+        return res
+          .status(400)
+          .json({ message: `Only ${product.stock} left in stock` });
+      }
+      await prisma.cartItem.update({
+        where: { id: existingItem.id },
+        data: { quantity: newQty },
+      });
+    } else {
+      await prisma.cartItem.create({
+        data: {
+          cartId: cart.id,
+          productId,
+          quantity: Number(quantity),
+          size: size || null,
+          color: color || null,
+        },
+      });
+    }
+
+    res.status(201).json({ message: "Added to cart" });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to add item to cart" });
+  }
+});
+
+// DELETE /api/cart/:id (matches either cartItem.id or productId)
+router.delete("/:id", async (req: AuthRequest, res) => {
+  try {
+    const cart = await prisma.cart.findUnique({
+      where: { userId: req.user!.userId },
+    });
+    if (cart) {
+      const targetId = req.params.id as string;
+      await prisma.cartItem.deleteMany({
+        where: {
+          cartId: cart.id,
+          OR: [{ id: targetId }, { productId: targetId }],
+        },
+      });
+    }
+    res.json({ message: "Item removed from cart" });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to remove item from cart" });
+  }
+});
+
 export default router;
