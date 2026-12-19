@@ -47,6 +47,47 @@ async function main() {
     },
   });
 
+  // 2b. Seed pre-approved demo Seller & Reseller accounts for Day 6 dashboards
+  const sellerPasswordHash = await bcrypt.hash("Seller@123", 10);
+  await prisma.user.upsert({
+    where: { email: "seller@drapexis.com" },
+    update: {},
+    create: {
+      name: "Drapexis Demo Seller",
+      email: "seller@drapexis.com",
+      phone: "9888888881",
+      passwordHash: sellerPasswordHash,
+      role: "SELLER",
+      sellerProfile: {
+        create: {
+          businessName: "Drapexis Studio",
+          contactPerson: "Demo Seller",
+          businessAddress: "Koramangala, Bengaluru",
+          status: "APPROVED",
+        },
+      },
+    },
+  });
+
+  const resellerPasswordHash = await bcrypt.hash("Reseller@123", 10);
+  await prisma.user.upsert({
+    where: { email: "reseller@drapexis.com" },
+    update: {},
+    create: {
+      name: "Drapexis Demo Reseller",
+      email: "reseller@drapexis.com",
+      phone: "9888888882",
+      passwordHash: resellerPasswordHash,
+      role: "RESELLER",
+      resellerProfile: {
+        create: {
+          address: "Indiranagar, Bengaluru",
+          status: "APPROVED",
+        },
+      },
+    },
+  });
+
   // 3. Seed the 8 showcase products matching frontend public/showcase/*.png
   const showcaseProducts = [
     {
@@ -58,6 +99,8 @@ async function main() {
       file: "headphones",
       description:
         "Over-ear wireless headphones with balanced bass and plush cushioning.",
+      specifications:
+        "Connectivity: Bluetooth 5.3 | Battery: 40 Hours | Charging: USB-C Fast Charge | Driver: 40mm Dynamic | Warranty: 1 Year",
       sizes: ["One Size"],
       colors: ["Black/Gold"],
     },
@@ -70,6 +113,8 @@ async function main() {
       file: "sneakers",
       description:
         "Lightweight everyday sneakers with cushioned soles and contrast accents.",
+      specifications:
+        "Upper: Breathable Mesh & Synthetic | Sole: Cushioned EVA | Closure: Lace-Up | Care: Wipe with damp cloth",
       sizes: ["UK 7", "UK 8", "UK 9", "UK 10"],
       colors: ["Ivory/Black"],
     },
@@ -82,6 +127,8 @@ async function main() {
       file: "shirt",
       description:
         "Tailored breathable cotton button-down shirt for smart-casual wear.",
+      specifications:
+        "Fabric: 100% Combed Cotton | Fit: Tailored Regular | Sleeve: Full Sleeve | Care: Machine Wash Cold",
       sizes: ["S", "M", "L", "XL"],
       colors: ["Navy"],
     },
@@ -93,6 +140,8 @@ async function main() {
       originalPrice: 1999,
       file: "dress",
       description: "Flowing midi dress with pleated flare and long sleeves.",
+      specifications:
+        "Fabric: Georgette Blend with Lining | Length: Midi | Fit: Flared | Care: Gentle Hand Wash",
       sizes: ["XS", "S", "M", "L"],
       colors: ["Ruby Red"],
     },
@@ -104,6 +153,8 @@ async function main() {
       originalPrice: 1299,
       file: "hoodie",
       description: "Soft fleece pullover hoodie designed for everyday comfort.",
+      specifications:
+        "Fabric: 80% Cotton, 20% Polyester Fleece | Pocket: Front Kangaroo | Fit: Relaxed | Care: Machine Wash",
       sizes: ["4-5Y", "6-7Y", "8-9Y", "10-11Y"],
       colors: ["Mustard"],
     },
@@ -115,6 +166,8 @@ async function main() {
       originalPrice: 1499,
       file: "lilac",
       description: "Tulle party dress with floral applique and layered skirt.",
+      specifications:
+        "Fabric: Soft Tulle with 100% Cotton Lining | Closure: Back Zip | Occasion: Party/Festive | Care: Gentle Wash",
       sizes: ["4-5Y", "6-7Y", "8-9Y", "10-11Y"],
       colors: ["Lilac"],
     },
@@ -126,6 +179,8 @@ async function main() {
       originalPrice: 1299,
       file: "lamp",
       description: "Brushed brass dome lamp with a polished marble base.",
+      specifications:
+        "Material: Brushed Brass & Natural Marble | Bulb Type: E27 LED (Included) | Cord Length: 1.5m | Warranty: 6 Months",
       sizes: ["Standard"],
       colors: ["Brass/White"],
     },
@@ -137,6 +192,8 @@ async function main() {
       originalPrice: 1499,
       file: "cream",
       description: "Rich daily barrier-repair moisturizing cream.",
+      specifications:
+        "Volume: 50ml | Key Ingredients: Ceramides, Niacinamide, Shea Butter | Skin Type: All Skin Types | Paraben-Free",
       sizes: ["50ml"],
       colors: ["Neutral"],
     },
@@ -159,10 +216,14 @@ async function main() {
       update: {
         name: p.name,
         categoryId,
+        description: p.description,
+        specifications: p.specifications,
         originalPrice: p.originalPrice,
         sellingPrice: p.sellingPrice,
         discountPercent,
         images,
+        sizes: p.sizes,
+        colors: p.colors,
         isFeatured: true,
         isNewArrival: true,
         isActive: true,
@@ -174,6 +235,7 @@ async function main() {
         slug: p.slug,
         categoryId,
         description: p.description,
+        specifications: p.specifications,
         originalPrice: p.originalPrice,
         sellingPrice: p.sellingPrice,
         discountPercent,

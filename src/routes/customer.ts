@@ -5,6 +5,27 @@ import { authenticate, AuthRequest } from "../middleware/auth.js";
 const router = Router();
 router.use(authenticate);
 
+// GET /api/customer/profile
+router.get("/profile", async (req: AuthRequest, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        createdAt: true,
+        addresses: { orderBy: { isDefault: "desc" } },
+      },
+    });
+    res.json({ user });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to fetch profile" });
+  }
+});
+
 // --- PROFILE ---
 // PUT /api/customer/profile
 router.put("/profile", async (req: AuthRequest, res) => {
