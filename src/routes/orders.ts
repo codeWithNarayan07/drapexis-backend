@@ -272,6 +272,17 @@ async function getMyOrders(req: AuthRequest, res: any) {
 router.get("/", getMyOrders);
 router.get("/my-orders", getMyOrders);
 
+// GET /api/orders/payment/mode
+router.get("/payment/mode", (_req, res) => {
+  const keyId = process.env.RAZORPAY_KEY_ID || "";
+  const keySecret = process.env.RAZORPAY_KEY_SECRET || "";
+
+  if (keyId.startsWith("rzp_test_") && keySecret) {
+    return res.json({ mode: "RAZORPAY_TEST" });
+  }
+  return res.json({ mode: "SANDBOX_MOCK" });
+});
+
 // POST /api/orders/:id/payment/create (Razorpay Sandbox Order)
 router.post("/:id/payment/create", async (req: AuthRequest, res) => {
   try {
@@ -284,7 +295,7 @@ router.post("/:id/payment/create", async (req: AuthRequest, res) => {
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
 
-    if (keyId && keySecret) {
+    if (keyId?.startsWith("rzp_test_") && keySecret) {
       const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
       const rzpRes = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
