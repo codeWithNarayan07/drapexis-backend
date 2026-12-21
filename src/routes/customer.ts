@@ -89,6 +89,46 @@ router.post("/addresses", async (req: AuthRequest, res) => {
   }
 });
 
+// PUT /api/customer/addresses/:id
+router.put("/addresses/:id", async (req: AuthRequest, res) => {
+  try {
+    const { fullName, phone, line1, line2, city, state, pincode, isDefault } =
+      req.body;
+    const existing = await prisma.address.findFirst({
+      where: { id: req.params.id as string, userId: req.user!.userId },
+    });
+    if (!existing) {
+      return res.status(404).json({ message: "Address not found" });
+    }
+
+    if (isDefault) {
+      await prisma.address.updateMany({
+        where: { userId: req.user!.userId },
+        data: { isDefault: false },
+      });
+    }
+
+    const address = await prisma.address.update({
+      where: { id: existing.id },
+      data: {
+        fullName: fullName ?? existing.fullName,
+        phone: phone ?? existing.phone,
+        line1: line1 ?? existing.line1,
+        line2: line2 ?? existing.line2,
+        city: city ?? existing.city,
+        state: state ?? existing.state,
+        pincode: pincode ?? existing.pincode,
+        isDefault:
+          isDefault !== undefined ? Boolean(isDefault) : existing.isDefault,
+      },
+    });
+
+    res.json({ message: "Address updated", address });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to update address" });
+  }
+});
+
 // DELETE /api/customer/addresses/:id
 router.delete("/addresses/:id", async (req: AuthRequest, res) => {
   await prisma.address.deleteMany({
