@@ -3,6 +3,76 @@ import { prisma } from "../lib/prisma.js";
 
 const router = Router();
 
+function formatProduct<
+  T extends { originalPrice: number; sellingPrice: number; stock: number },
+>(p: T) {
+  const discountPercent =
+    p.originalPrice > p.sellingPrice && p.originalPrice > 0
+      ? Math.round(((p.originalPrice - p.sellingPrice) / p.originalPrice) * 100)
+      : 0;
+
+  return {
+    ...p,
+    discountPercent,
+    inStock: p.stock > 0,
+  };
+}
+
+// GET /api/products/homepage (Featured, Trending, New Arrivals, Best-Selling, Special Offers)
+router.get("/homepage", async (_req, res) => {
+  try {
+    const baseWhere = { isActive: true, approvalStatus: "APPROVED" as const };
+    const includeCategory = {
+      category: { select: { id: true, name: true, slug: true } },
+    };
+
+    const [allApproved, newArrivalsRaw, bestSellingRaw] = await Promise.all([
+      prisma.product.findMany({
+        where: baseWhere,
+        include: includeCategory,
+        orderBy: { rating: "desc" },
+        take: 24,
+      }),
+      prisma.product.findMany({
+        where: baseWhere,
+        include: includeCategory,
+        orderBy: { createdAt: "desc" },
+        take: 8,
+      }),
+      prisma.product.findMany({
+        where: baseWhere,
+        include: includeCategory,
+        orderBy: [{ rating: "desc" }, { stock: "asc" }],
+        take: 8,
+      }),
+    ]);
+
+    const formattedAll = allApproved.map(formatProduct);
+
+    const featured = formattedAll.slice(0, 8);
+    const trending = [...formattedAll]
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0))
+      .slice(0, 8);
+    const newArrivals = newArrivalsRaw.map(formatProduct);
+    const bestSelling = bestSellingRaw.map(formatProduct);
+    const specialOffers = [...formattedAll]
+      .filter((p) => p.discountPercent > 0)
+      .sort((a, b) => b.discountPercent - a.discountPercent)
+      .slice(0, 8);
+
+    res.json({
+      featured,
+      trending,
+      newArrivals,
+      bestSelling,
+      specialOffers,
+    });
+  } catch (error) {
+    console.error("Homepage products error:", error);
+    res.status(500).json({ message: "Failed to fetch homepage sections" });
+  }
+});
+
 // GET /api/products?category=mens-fashion&search=hoodie&minPrice=500&maxPrice=3000&sort=price_asc&inStock=true&size=M&color=Black
 router.get("/", async (req, res) => {
   try {
@@ -87,7 +157,7 @@ router.get("/", async (req, res) => {
     ]);
 
     res.json({
-      products,
+      products: products.map(formatProduct),
       pagination: {
         total,
         page: pageNum,
@@ -137,7 +207,6 @@ router.get("/:slug", async (req, res) => {
       take: 4,
     });
 
-    // Fallback to other approved products if category has fewer than 4 items
     if (relatedProducts.length < 4) {
       const existingIds = [product.id, ...relatedProducts.map((p) => p.id)];
       const fallback = await prisma.product.findMany({
@@ -155,10 +224,12 @@ router.get("/:slug", async (req, res) => {
       relatedProducts = [...relatedProducts, ...fallback];
     }
 
+    const formattedRelated = relatedProducts.map(formatProduct);
+
     res.json({
-      product,
-      relatedProducts,
-      similarProducts: relatedProducts,
+      product: formatProduct(product),
+      relatedProducts: formattedRelated,
+      similarProducts: formattedRelated,
     });
   } catch (error) {
     console.error("Product detail error:", error);

@@ -6,6 +6,101 @@ import { authenticate, AuthRequest } from "../middleware/auth.js";
 const router = Router();
 router.use(authenticate);
 
+const FREE_SHIPPING_THRESHOLD = 999;
+const FLAT_SHIPPING_CHARGE = 49;
+
+async function calculatePricing(subtotal: number, couponCode?: string) {
+  let discountAmount = 0;
+  let appliedCoupon: {
+    code: string;
+    discountType: string;
+    discountValue: number;
+  } | null = null;
+
+  if (couponCode && couponCode.trim()) {
+    const coupon = await prisma.coupon.findUnique({
+      where: { code: couponCode.trim().toUpperCase() },
+    });
+
+    if (!coupon || !coupon.isActive) {
+      throw new Error("Invalid or inactive coupon code");
+    }
+    if (coupon.expiresAt && new Date() > coupon.expiresAt) {
+      throw new Error("This coupon has expired");
+    }
+    if (subtotal < coupon.minOrderAmount) {
+      throw new Error(
+        `Minimum order amount of ₹${coupon.minOrderAmount} required for this coupon`,
+      );
+    }
+
+    if (coupon.discountType === "PERCENT") {
+      discountAmount = Math.round((subtotal * coupon.discountValue) / 100);
+    } else {
+      discountAmount = Math.min(subtotal, coupon.discountValue);
+    }
+
+    appliedCoupon = {
+      code: coupon.code,
+      discountType: coupon.discountType,
+      discountValue: coupon.discountValue,
+    };
+  }
+
+  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
+  const shippingCharge =
+    discountedSubtotal >= FREE_SHIPPING_THRESHOLD || discountedSubtotal === 0
+      ? 0
+      : FLAT_SHIPPING_CHARGE;
+  const totalAmount = discountedSubtotal + shippingCharge;
+
+  return {
+    subtotal,
+    discountAmount,
+    shippingCharge,
+    totalAmount,
+    appliedCoupon,
+  };
+}
+
+// POST /api/orders/preview (Validate stock, apply coupon, calculate shipping & final payable amount)
+router.post("/preview", async (req: AuthRequest, res) => {
+  try {
+    const { couponCode } = req.body;
+    const cart = await prisma.cart.findUnique({
+      where: { userId: req.user!.userId },
+      include: { items: { include: { product: true } } },
+    });
+
+    if (!cart || cart.items.length === 0) {
+      return res.status(400).json({ message: "Your cart is empty" });
+    }
+
+    for (const item of cart.items) {
+      if (item.product.stock < item.quantity) {
+        return res.status(400).json({
+          message: `Insufficient stock for ${item.product.name} (only ${item.product.stock} left)`,
+        });
+      }
+    }
+
+    const subtotal = cart.items.reduce(
+      (sum, item) => sum + item.product.sellingPrice * item.quantity,
+      0,
+    );
+
+    const pricing = await calculatePricing(subtotal, couponCode);
+    res.json({
+      itemCount: cart.items.reduce((sum, i) => sum + i.quantity, 0),
+      ...pricing,
+    });
+  } catch (error: any) {
+    res.status(400).json({
+      message: error.message || "Failed to calculate checkout summary",
+    });
+  }
+});
+
 // Shared checkout handler for POST /api/orders and POST /api/orders/checkout
 async function handleCheckout(req: AuthRequest, res: any) {
   try {
@@ -14,6 +109,7 @@ async function handleCheckout(req: AuthRequest, res: any) {
       shippingAddress,
       paymentMethod = "COD",
       resellerCode,
+      couponCode,
     } = req.body;
     const customerId = req.user!.userId;
 
@@ -74,7 +170,14 @@ async function handleCheckout(req: AuthRequest, res: any) {
       (sum, item) => sum + item.product.sellingPrice * item.quantity,
       0,
     );
-    const totalAmount = subtotal;
+
+    let pricing;
+    try {
+      pricing = await calculatePricing(subtotal, couponCode);
+    } catch (err: any) {
+      return res.status(400).json({ message: err.message });
+    }
+
     const orderNumber = `DRP-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
 
     let resellerId: string | null = null;
@@ -98,8 +201,10 @@ async function handleCheckout(req: AuthRequest, res: any) {
           addressId: resolvedAddressId!,
           resellerId,
           estimatedResellerMargin,
-          subtotal,
-          totalAmount,
+          subtotal: pricing.subtotal,
+          discountAmount: pricing.discountAmount,
+          shippingCharge: pricing.shippingCharge,
+          totalAmount: pricing.totalAmount,
           paymentMethod,
           status: "PENDING",
           items: {
@@ -129,6 +234,7 @@ async function handleCheckout(req: AuthRequest, res: any) {
 
     res.status(201).json({
       message: "Order placed successfully",
+      appliedCoupon: pricing.appliedCoupon,
       order,
     });
   } catch (error) {
@@ -210,7 +316,6 @@ router.post("/:id/payment/create", async (req: AuthRequest, res) => {
       });
     }
 
-    // Fallback sandbox mode when Razorpay keys are not set in .env
     res.json({
       mode: "SANDBOX_MOCK",
       keyId: "rzp_test_sandbox",
@@ -258,6 +363,8 @@ router.post("/:id/payment/verify", async (req: AuthRequest, res) => {
       data: {
         paymentStatus: "PAID",
         paymentMethod: "RAZORPAY",
+        razorpayOrderId: razorpay_order_id || null,
+        razorpayPaymentId: razorpay_payment_id || null,
         status: "CONFIRMED",
       },
     });
@@ -272,7 +379,77 @@ router.post("/:id/payment/verify", async (req: AuthRequest, res) => {
   }
 });
 
-// GET /api/orders/:id
+// POST /api/orders/:id/cancel (Eligible when PENDING or CONFIRMED; restores stock)
+router.post("/:id/cancel", async (req: AuthRequest, res) => {
+  try {
+    const order = await prisma.order.findFirst({
+      where: { id: req.params.id as string, customerId: req.user!.userId },
+      include: { items: true },
+    });
+    if (!order) return res.status(404).json({ message: "Order not found" });
+
+    if (!["PENDING", "CONFIRMED"].includes(order.status)) {
+      return res.status(400).json({
+        message: `Order cannot be cancelled once ${order.status}`,
+      });
+    }
+
+    const cancelled = await prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
+        where: { id: order.id },
+        data: { status: "CANCELLED" },
+      });
+
+      for (const item of order.items) {
+        await tx.product.update({
+          where: { id: item.productId },
+          data: { stock: { increment: item.quantity } },
+        });
+      }
+      return updated;
+    });
+
+    res.json({
+      message: "Order cancelled and stock restored",
+      order: cancelled,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to cancel order" });
+  }
+});
+
+// POST /api/orders/:id/return (Eligible when DELIVERED)
+router.post("/:id/return", async (req: AuthRequest, res) => {
+  try {
+    const { reason = "Customer requested return" } = req.body;
+    const order = await prisma.order.findFirst({
+      where: { id: req.params.id as string, customerId: req.user!.userId },
+    });
+    if (!order) return res.status(404).json({ message: "Order not found" });
+
+    if (order.status !== "DELIVERED") {
+      return res.status(400).json({
+        message: "Return requests are only eligible for DELIVERED orders",
+      });
+    }
+
+    res.json({
+      message: "Return request submitted successfully",
+      returnRequest: {
+        requestId: `RET-${order.orderNumber}`,
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        reason,
+        status: "RETURN_REQUESTED",
+        requestedAt: new Date().toISOString(),
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to submit return request" });
+  }
+});
+
+// GET /api/orders/:id (Order Details + Tracking Timeline)
 router.get("/:id", async (req: AuthRequest, res) => {
   try {
     const order = await prisma.order.findFirst({
@@ -283,7 +460,31 @@ router.get("/:id", async (req: AuthRequest, res) => {
       },
     });
     if (!order) return res.status(404).json({ message: "Order not found" });
-    res.json({ order });
+
+    const steps = [
+      "PENDING",
+      "CONFIRMED",
+      "PROCESSING",
+      "PACKED",
+      "SHIPPED",
+      "OUT_FOR_DELIVERY",
+      "DELIVERED",
+    ];
+    const currentIdx = steps.indexOf(order.status);
+    const trackingSteps =
+      order.status === "CANCELLED"
+        ? [{ step: "CANCELLED", completed: true }]
+        : steps.map((step, idx) => ({
+            step,
+            completed: currentIdx >= idx,
+          }));
+
+    res.json({
+      order,
+      trackingSteps,
+      canCancel: ["PENDING", "CONFIRMED"].includes(order.status),
+      canReturn: order.status === "DELIVERED",
+    });
   } catch (error) {
     res.status(500).json({ message: "Failed to fetch order details" });
   }

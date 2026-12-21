@@ -12,6 +12,9 @@ import orderRoutes from "./routes/orders.js";
 import resellerRoutes from "./routes/reseller.js";
 import categoriesRoutes from "./routes/categories.js";
 import wishlistRoutes from "./routes/wishlist.js";
+import notificationRoutes from "./routes/notifications.js";
+import path from "path";
+import uploadRoutes from "./routes/upload.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -36,6 +39,9 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/reseller", resellerRoutes);
 app.use("/api/categories", categoriesRoutes);
 app.use("/api/wishlist", wishlistRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
+app.use("/api/upload", uploadRoutes);
 
 app.listen(PORT, () => {
   console.log(`🚀 Drapexis API running at http://localhost:${PORT}`);
