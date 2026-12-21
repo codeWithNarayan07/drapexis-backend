@@ -280,7 +280,10 @@ router.get("/payment/mode", (_req, res) => {
   if (keyId.startsWith("rzp_test_") && keySecret) {
     return res.json({ mode: "RAZORPAY_TEST" });
   }
-  return res.json({ mode: "SANDBOX_MOCK" });
+  if (process.env.ALLOW_SANDBOX_MOCK === "true") {
+    return res.json({ mode: "SANDBOX_MOCK" });
+  }
+  return res.json({ mode: "DISABLED" });
 });
 
 // POST /api/orders/:id/payment/create (Razorpay Sandbox Order)
