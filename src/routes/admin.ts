@@ -14,13 +14,21 @@ router.get("/dashboard", async (_req, res) => {
       pendingResellers,
       pendingProducts,
       totalProducts,
+      orders,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.sellerProfile.count({ where: { status: "PENDING" } }),
       prisma.resellerProfile.count({ where: { status: "PENDING" } }),
       prisma.product.count({ where: { approvalStatus: "PENDING" } }),
       prisma.product.count(),
+      prisma.order.findMany({
+        where: { status: { not: "CANCELLED" } },
+        select: { totalAmount: true },
+      }),
     ]);
+
+    const totalOrders = orders.length;
+    const totalRevenue = orders.reduce((sum, o) => sum + o.totalAmount, 0);
 
     res.json({
       stats: {
@@ -29,6 +37,8 @@ router.get("/dashboard", async (_req, res) => {
         pendingResellers,
         pendingProducts,
         totalProducts,
+        totalOrders,
+        totalRevenue,
       },
     });
   } catch (error) {
@@ -55,14 +65,13 @@ router.get("/sellers", async (_req, res) => {
   res.json({ sellers });
 });
 
-// PATCH /api/admin/sellers/:id/status  (Body: { "status": "APPROVED" | "REJECTED" })
+// PATCH /api/admin/sellers/:id/status
 router.patch("/sellers/:id/status", async (req, res) => {
   try {
     const { status } = req.body;
     if (!["APPROVED", "REJECTED", "PENDING"].includes(status)) {
       return res.status(400).json({ message: "Invalid status" });
     }
-
     const seller = await prisma.sellerProfile.update({
       where: { id: req.params.id as string },
       data: { status },
@@ -92,14 +101,13 @@ router.get("/resellers", async (_req, res) => {
   res.json({ resellers });
 });
 
-// PATCH /api/admin/resellers/:id/status  (Body: { "status": "APPROVED" | "REJECTED" })
+// PATCH /api/admin/resellers/:id/status
 router.patch("/resellers/:id/status", async (req, res) => {
   try {
     const { status } = req.body;
     if (!["APPROVED", "REJECTED", "PENDING"].includes(status)) {
       return res.status(400).json({ message: "Invalid status" });
     }
-
     const reseller = await prisma.resellerProfile.update({
       where: { id: req.params.id as string },
       data: { status },
@@ -109,28 +117,6 @@ router.patch("/resellers/:id/status", async (req, res) => {
     res.status(500).json({ message: "Failed to update reseller status" });
   }
 });
-
-// PATCH /api/admin/products/:id/status  (Body: { "approvalStatus": "APPROVED" | "REJECTED" })
-router.patch("/products/:id/status", async (req, res) => {
-  try {
-    const { approvalStatus } = req.body;
-    if (!["APPROVED", "REJECTED", "PENDING"].includes(approvalStatus)) {
-      return res.status(400).json({ message: "Invalid approval status" });
-    }
-
-    const product = await prisma.product.update({
-      where: { id: req.params.id as string },
-      data: { approvalStatus },
-    });
-    res.json({ message: `Product ${approvalStatus.toLowerCase()}`, product });
-  } catch (error) {
-    res
-      .status(500)
-      .json({ message: "Failed to update product approval status" });
-  }
-});
-
-export default router;
 
 // GET /api/admin/products?status=PENDING
 router.get("/products", async (req, res) => {
@@ -161,3 +147,67 @@ router.get("/products", async (req, res) => {
     res.status(500).json({ message: "Failed to fetch products for admin" });
   }
 });
+
+// PATCH /api/admin/products/:id/status
+router.patch("/products/:id/status", async (req, res) => {
+  try {
+    const { approvalStatus } = req.body;
+    if (!["APPROVED", "REJECTED", "PENDING"].includes(approvalStatus)) {
+      return res.status(400).json({ message: "Invalid approval status" });
+    }
+    const product = await prisma.product.update({
+      where: { id: req.params.id as string },
+      data: { approvalStatus },
+    });
+    res.json({ message: `Product ${approvalStatus.toLowerCase()}`, product });
+  } catch (error) {
+    res
+      .status(500)
+      .json({ message: "Failed to update product approval status" });
+  }
+});
+
+// GET /api/admin/orders
+router.get("/orders", async (_req, res) => {
+  try {
+    const orders = await prisma.order.findMany({
+      include: {
+        customer: { select: { id: true, name: true, email: true } },
+        address: true,
+        items: {
+          include: {
+            product: { select: { id: true, name: true, images: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json({ orders });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to fetch orders" });
+  }
+});
+
+// PATCH /api/admin/orders/:id/status
+router.patch("/orders/:id/status", async (req, res) => {
+  try {
+    const { status } = req.body;
+    if (
+      !["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"].includes(
+        status,
+      )
+    ) {
+      return res.status(400).json({ message: "Invalid order status" });
+    }
+
+    const order = await prisma.order.update({
+      where: { id: req.params.id as string },
+      data: { status },
+    });
+    res.json({ message: `Order marked ${status}`, order });
+  } catch (error) {
+    res.status(500).json({ message: "Failed to update order status" });
+  }
+});
+
+export default router;
