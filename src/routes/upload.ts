@@ -49,7 +49,7 @@ router.post(
   authenticate,
   authorizeRoles("ADMIN", "SELLER", "RESELLER", "CUSTOMER"),
   (req, res) => {
-    upload.single("file")(req, res, (err: any) => {
+    upload.single("image")(req, res, (err: any) => {
       if (err) {
         return res
           .status(400)
@@ -58,11 +58,12 @@ router.post(
       if (!req.file) {
         return res
           .status(400)
-          .json({ message: "No file provided (use field name 'file')" });
+          .json({ message: "No file provided (use field name 'image')" });
       }
+      const baseUrl = `${req.protocol}://${req.get("host")}`;
       res.status(201).json({
         message: "File uploaded securely",
-        url: `/uploads/${req.file.filename}`,
+        url: `${baseUrl}/uploads/${req.file.filename}`,
         filename: req.file.filename,
         mimetype: req.file.mimetype,
         size: req.file.size,
