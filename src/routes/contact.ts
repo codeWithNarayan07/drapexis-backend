@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { sendContactEnquiryEmail } from "../lib/mailer.js";
 
 const router = Router();
 
@@ -70,7 +71,19 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
       },
     });
 
-    // Optional later step: forward enquiry email to process.env.SUPPORT_EMAIL (ormo@inforasoftwares.com)
+    try {
+      await sendContactEnquiryEmail({
+        id: enquiry.id,
+        name,
+        email,
+        phone,
+        subject,
+        message,
+        createdAt: enquiry.createdAt,
+      });
+    } catch (mailError) {
+      console.error("Failed to forward contact enquiry email:", mailError);
+    }
 
     res.status(201).json({
       message: "Thank you for contacting ORMO. We have received your message.",
