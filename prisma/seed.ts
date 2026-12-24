@@ -36,11 +36,11 @@ async function main() {
   // 2. Seed default Admin account
   const adminPasswordHash = await bcrypt.hash("Admin@123", 10);
   await prisma.user.upsert({
-    where: { email: "admin@drapexis.com" },
+    where: { email: "admin@ormo.com" },
     update: {},
     create: {
-      name: "Drapexis Admin",
-      email: "admin@drapexis.com",
+      name: "ORMO Admin",
+      email: "admin@ormo.com",
       phone: "9999999999",
       passwordHash: adminPasswordHash,
       role: "ADMIN",
@@ -50,17 +50,17 @@ async function main() {
   // 2b. Seed pre-approved demo Seller & Reseller accounts for Day 6 dashboards
   const sellerPasswordHash = await bcrypt.hash("Seller@123", 10);
   await prisma.user.upsert({
-    where: { email: "seller@drapexis.com" },
+    where: { email: "seller@ormo.com" },
     update: {},
     create: {
-      name: "Drapexis Demo Seller",
-      email: "seller@drapexis.com",
+      name: "ORMO Demo Seller",
+      email: "seller@ormo.com",
       phone: "9888888881",
       passwordHash: sellerPasswordHash,
       role: "SELLER",
       sellerProfile: {
         create: {
-          businessName: "Drapexis Studio",
+          businessName: "ORMO Studio",
           contactPerson: "Demo Seller",
           businessAddress: "Koramangala, Bengaluru",
           status: "APPROVED",
@@ -71,11 +71,11 @@ async function main() {
 
   const resellerPasswordHash = await bcrypt.hash("Reseller@123", 10);
   await prisma.user.upsert({
-    where: { email: "reseller@drapexis.com" },
+    where: { email: "reseller@ormo.com" },
     update: {},
     create: {
-      name: "Drapexis Demo Reseller",
-      email: "reseller@drapexis.com",
+      name: "ORMO Demo Reseller",
+      email: "reseller@ormo.com",
       phone: "9888888882",
       passwordHash: resellerPasswordHash,
       role: "RESELLER",

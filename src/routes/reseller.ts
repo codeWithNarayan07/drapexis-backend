@@ -24,7 +24,7 @@ function buildShareUrls(
   const sharePath = `/product/${slug}?ref=${shareCode}`;
   const fullShareUrl = `${frontendBase}${sharePath}`;
   const whatsappText = encodeURIComponent(
-    `Check out ${productName} at ₹${resellerPrice} on Drapexis! Shop here: ${fullShareUrl}`,
+    `Check out ${productName} at ₹${resellerPrice} on ORMO! Shop here: ${fullShareUrl}`,
   );
   return {
     shareUrl: sharePath,

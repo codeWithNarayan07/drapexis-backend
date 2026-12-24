@@ -28,7 +28,7 @@ app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
 // Health check
 app.get("/", (_req, res) => {
-  res.json({ status: "OK", message: "Drapexis Backend API is running 🚀" });
+  res.json({ status: "OK", message: "ORMO Backend API is running 🚀" });
 });
 
 // Routes
@@ -47,5 +47,5 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/upload", uploadRoutes);
 
 app.listen(PORT, () => {
-  console.log(`🚀 Drapexis API running at http://localhost:${PORT}`);
+  console.log(`🚀 ORMO API running at http://localhost:${PORT}`);
 });
