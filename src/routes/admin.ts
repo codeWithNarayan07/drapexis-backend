@@ -757,4 +757,130 @@ router.delete("/coupons/:id", async (req, res) => {
   }
 });
 
+// ==========================================
+// 6.X CONTACT ENQUIRIES (ORMO Support)
+// ==========================================
+const VALID_ENQUIRY_STATUSES = ["NEW", "IN_PROGRESS", "RESOLVED"] as const;
+type ValidEnquiryStatus = (typeof VALID_ENQUIRY_STATUSES)[number];
+
+// GET /api/admin/enquiries?status=NEW|IN_PROGRESS|RESOLVED
+router.get("/enquiries", async (req, res) => {
+  try {
+    const rawStatus =
+      typeof req.query.status === "string"
+        ? req.query.status.trim().toUpperCase()
+        : "";
+
+    if (
+      rawStatus &&
+      !VALID_ENQUIRY_STATUSES.includes(rawStatus as ValidEnquiryStatus)
+    ) {
+      res.status(400).json({
+        error: "Invalid status filter. Use NEW, IN_PROGRESS, or RESOLVED.",
+      });
+      return;
+    }
+
+    const where = rawStatus
+      ? { status: rawStatus as ValidEnquiryStatus }
+      : undefined;
+
+    const [enquiries, newCount, inProgressCount, resolvedCount] =
+      await Promise.all([
+        prisma.contactEnquiry.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+        }),
+        prisma.contactEnquiry.count({ where: { status: "NEW" } }),
+        prisma.contactEnquiry.count({ where: { status: "IN_PROGRESS" } }),
+        prisma.contactEnquiry.count({ where: { status: "RESOLVED" } }),
+      ]);
+
+    res.json({
+      total: newCount + inProgressCount + resolvedCount,
+      counts: {
+        NEW: newCount,
+        IN_PROGRESS: inProgressCount,
+        RESOLVED: resolvedCount,
+      },
+      enquiries,
+    });
+  } catch (error) {
+    console.error("Admin get enquiries error:", error);
+    res.status(500).json({ error: "Failed to fetch contact enquiries." });
+  }
+});
+
+// PATCH /api/admin/enquiries/:id — update status
+router.patch("/enquiries/:id", async (req, res) => {
+  try {
+    const id = typeof req.params.id === "string" ? req.params.id.trim() : "";
+    const status =
+      typeof req.body?.status === "string"
+        ? req.body.status.trim().toUpperCase()
+        : "";
+
+    if (!id) {
+      res.status(400).json({ error: "Invalid enquiry ID." });
+      return;
+    }
+
+    if (!VALID_ENQUIRY_STATUSES.includes(status as ValidEnquiryStatus)) {
+      res.status(400).json({
+        error: "Invalid status. Use NEW, IN_PROGRESS, or RESOLVED.",
+      });
+      return;
+    }
+
+    const existing = await prisma.contactEnquiry.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      res.status(404).json({ error: "Enquiry not found." });
+      return;
+    }
+
+    const enquiry = await prisma.contactEnquiry.update({
+      where: { id },
+      data: { status: status as ValidEnquiryStatus },
+    });
+
+    res.json({ message: "Enquiry status updated.", enquiry });
+  } catch (error) {
+    console.error("Admin update enquiry error:", error);
+    res.status(500).json({ error: "Failed to update enquiry status." });
+  }
+});
+
+// DELETE /api/admin/enquiries/:id — remove spam or test entries
+router.delete("/enquiries/:id", async (req, res) => {
+  try {
+    const id = typeof req.params.id === "string" ? req.params.id.trim() : "";
+
+    if (!id) {
+      res.status(400).json({ error: "Invalid enquiry ID." });
+      return;
+    }
+
+    const existing = await prisma.contactEnquiry.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      res.status(404).json({ error: "Enquiry not found." });
+      return;
+    }
+
+    await prisma.contactEnquiry.delete({ where: { id } });
+
+    res.json({ message: "Enquiry deleted." });
+  } catch (error) {
+    console.error("Admin delete enquiry error:", error);
+    res.status(500).json({ error: "Failed to delete enquiry." });
+  }
+});
+
 export default router;

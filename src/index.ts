@@ -15,6 +15,7 @@ import categoriesRoutes from "./routes/categories.js";
 import wishlistRoutes from "./routes/wishlist.js";
 import notificationRoutes from "./routes/notifications.js";
 import uploadRoutes from "./routes/upload.js";
+import contactRoutes from "./routes/contact.js";
 
 const app = express();
 app.set("trust proxy", 1); // Ensures req.protocol is "https" in production
@@ -45,6 +46,7 @@ app.use("/api/categories", categoriesRoutes);
 app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/upload", uploadRoutes);
+app.use("/api/contact", contactRoutes);
 
 app.listen(PORT, () => {
   console.log(`🚀 ORMO API running at http://localhost:${PORT}`);
